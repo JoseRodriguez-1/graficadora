@@ -1,31 +1,35 @@
 package com.jarr.graficador;
 
-import java.util.Arrays;
+import java.awt.GridLayout;
+import java.io.File;
 import java.util.List;
+
+import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
 
 public class Main {
     public static void main(String[] args) throws Exception {
-        List<Integer> datos = Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
-        
-        System.out.println("Datos: " + datos);
-        System.out.println("Media: " + Estadistica.media(datos));
-        System.out.println("Desv. est.: " + Estadistica.desviacionEstandar(datos));
-        System.out.println("Mínimo: " + Estadistica.minimo(datos));
-        System.out.println("Máximo: " + Estadistica.maximo(datos));
-        System.out.println("Q1: " + Estadistica.q1(datos));
-        System.out.println("Q2 (mediana): " + Estadistica.q2(datos));
-        System.out.println("Q3: " + Estadistica.q3(datos));
+        List<RegistroDato> datos = LectorDatos.leer(new File("datos_prueba.csv"));
 
-        List<RegistroDato> registros = LectorDatos.leer(new java.io.File("datos_prueba.csv"));
-        List<Integer> valoresA = registros.stream()
-            .filter(r -> r.getCategoria() == 'A')
-            .map(RegistroDato::getValor)
-            .toList();
+        SwingUtilities.invokeLater(() -> {
+            JFrame frame = new JFrame("Prueba Segmento 3");
+            frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+            frame.setSize(900, 400);
+            frame.setLayout(new GridLayout(1, 3));
 
-        System.out.println("\nCategoría A: " + valoresA);
-        System.out.println("Media A: " + Estadistica.media(valoresA));
-        System.out.println("Q2 A: " + Estadistica.q2(valoresA));
+            GraficoPastel pastel = new GraficoPastel();
+            GraficoSecuencia secuencia = new GraficoSecuencia();
+            GraficoCaja caja = new GraficoCaja();
+
+            pastel.setDatos(datos);
+            secuencia.setDatos(datos);
+            caja.setDatos(datos);
+
+            frame.add(pastel);
+            frame.add(secuencia);
+            frame.add(caja);
+
+            frame.setVisible(true);
+        });
     }
-
-    
 }
