@@ -15,25 +15,25 @@ public class Main {
         List<RegistroDato> datos = LectorDatos.leer(new File("datos_prueba.csv"));
 
         SwingUtilities.invokeLater(() -> {
-            JFrame frame = new JFrame("Prueba Segmento 5 - Secuencia");
+            JFrame frame = new JFrame("Prueba Segmento 6 - Boxplot");
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-            frame.setSize(900, 600);
+            frame.setSize(800, 600);
             frame.setLayout(new BorderLayout());
 
-            GraficoSecuencia secuencia = new GraficoSecuencia();
-            secuencia.setDatos(datos);
+            GraficoCaja caja = new GraficoCaja();
+            caja.setDatos(datos);
 
             JPanel controles = new JPanel(new FlowLayout());
             JCheckBox mostrarA = new JCheckBox("Categoría A", true);
             JCheckBox mostrarG = new JCheckBox("Categoría G", true);
 
-            mostrarA.addActionListener(e -> secuencia.setCategoriaVisible('A', mostrarA.isSelected()));
-            mostrarG.addActionListener(e -> secuencia.setCategoriaVisible('G', mostrarG.isSelected()));
+            mostrarA.addActionListener(e -> caja.setCategoriaVisible('A', mostrarA.isSelected()));
+            mostrarG.addActionListener(e -> caja.setCategoriaVisible('G', mostrarG.isSelected()));
 
             controles.add(mostrarA);
             controles.add(mostrarG);
 
-            frame.add(secuencia, BorderLayout.CENTER);
+            frame.add(caja, BorderLayout.CENTER);
             frame.add(controles, BorderLayout.SOUTH);
 
             frame.setVisible(true);
