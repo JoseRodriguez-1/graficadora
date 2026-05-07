@@ -10,21 +10,12 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Utilidades para leer registros desde un archivo CSV.
+ * Fuente de datos basada en archivos CSV.
  */
-public final class LectorDatos {
+public final class FuenteCSV implements FuenteDatos {
 
-    private LectorDatos() {
-    }
-
-    /**
-     * Lee un archivo CSV y construye la lista de registros validada.
-     *
-     * @param archivo archivo CSV de entrada
-     * @return lista de registros leidos
-     * @throws IOException si ocurre un error de lectura
-     */
-    public static List<RegistroDato> leer(File archivo) throws IOException {
+    @Override
+    public List<RegistroDato> cargar(File archivo) throws IOException {
         List<String> lineas = Files.readAllLines(archivo.toPath(), StandardCharsets.UTF_8);
         List<RegistroDato> registros = new ArrayList<>();
         Set<Character> categorias = new HashSet<>();

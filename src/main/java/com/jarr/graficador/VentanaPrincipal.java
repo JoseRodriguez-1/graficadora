@@ -6,7 +6,6 @@ import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.io.File;
-import java.io.IOException;
 import java.util.List;
 import javax.swing.ButtonGroup;
 import javax.swing.JCheckBox;
@@ -62,7 +61,7 @@ public class VentanaPrincipal extends JFrame {
 
         JMenu menuArchivo = new JMenu("Archivo");
 
-        JMenuItem itemAbrir = new JMenuItem("Abrir CSV...");
+        JMenuItem itemAbrir = new JMenuItem("Abrir archivo...");
         itemAbrir.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_O, InputEvent.CTRL_DOWN_MASK));
         itemAbrir.addActionListener(this::abrirArchivoCsv);
 
@@ -149,7 +148,8 @@ public class VentanaPrincipal extends JFrame {
 
     private void abrirArchivoCsv(ActionEvent event) {
         JFileChooser selector = new JFileChooser();
-        selector.setFileFilter(new FileNameExtensionFilter("Archivos CSV (*.csv)", "csv"));
+        selector.setFileFilter(new FileNameExtensionFilter(
+                "Archivos de datos (*.csv, *.db, *.sqlite)", "csv", "db", "sqlite"));
 
         int resultado = selector.showOpenDialog(this);
         if (resultado != JFileChooser.APPROVE_OPTION) {
@@ -158,12 +158,14 @@ public class VentanaPrincipal extends JFrame {
 
         File archivo = selector.getSelectedFile();
         try {
-            cargarDatos(LectorDatos.leer(archivo));
-        } catch (IOException | IllegalArgumentException e) {
-            JOptionPane.showMessageDialog(this, e.getMessage(), "Error al cargar archivo", JOptionPane.ERROR_MESSAGE);
+            FuenteDatos fuente = FuenteDatosFactory.paraArchivo(archivo);
+            cargarDatos(fuente.cargar(archivo));
         } catch (Exception e) {
-            String mensaje = e.getMessage() == null ? "Ocurrio un error inesperado al cargar el archivo." : e.getMessage();
-            JOptionPane.showMessageDialog(this, mensaje, "Error al cargar archivo", JOptionPane.ERROR_MESSAGE);
+            String mensaje = e.getMessage() == null
+                    ? "Ocurrio un error inesperado al cargar el archivo."
+                    : e.getMessage();
+            JOptionPane.showMessageDialog(
+                    this, mensaje, "Error al cargar archivo", JOptionPane.ERROR_MESSAGE);
         }
     }
 

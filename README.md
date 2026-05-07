@@ -1,6 +1,6 @@
 # Visualizador de Datos
 
-Aplicacion Java Swing para cargar un archivo CSV con datos categorizados y visualizar la informacion en tres tipos de grafica:
+Aplicacion Java Swing para cargar datos desde archivos `CSV` o bases `SQLite` y visualizarlos en tres tipos de grafica:
 
 - Grafico de pastel
 - Grafica de secuencia temporal
@@ -12,9 +12,9 @@ El proyecto esta implementado en Java y organizado bajo el package base `com.jar
 
 El programa permite:
 
-- Leer un archivo CSV con dos columnas: categoria y valor.
-- Validar que los datos cumplan las reglas del proyecto.
-- Construir una representacion en memoria de los registros.
+- Leer datos desde dos fuentes distintas: `CSV` y `SQLite`.
+- Validar que los datos cumplan las reglas del dominio.
+- Construir una representacion uniforme en memoria con `RegistroDato`.
 - Calcular estadisticas descriptivas.
 - Mostrar tres vistas graficas diferentes sobre el mismo conjunto de datos.
 
@@ -22,8 +22,11 @@ El programa permite:
 
 Las clases principales del proyecto son:
 
-- `RegistroDato`: modelo inmutable de una fila del CSV.
-- `LectorDatos`: lectura y validacion del archivo.
+- `RegistroDato`: modelo inmutable de un registro de datos.
+- `FuenteDatos`: interfaz comun para cualquier fuente de carga.
+- `FuenteCSV`: lectura y validacion de archivos CSV.
+- `FuenteSQLite`: lectura y validacion de archivos SQLite.
+- `FuenteDatosFactory`: seleccion de la fuente adecuada segun la extension del archivo.
 - `Estadistica`: calculos estadisticos reutilizables.
 - `Grafico`: superclase abstracta comun para todas las graficas.
 - `GraficoPastel`: vista de proporcion por categoria.
@@ -31,6 +34,7 @@ Las clases principales del proyecto son:
 - `GraficoCaja`: vista estadistica tipo boxplot.
 - `VentanaPrincipal`: interfaz grafica principal.
 - `Main`: punto de entrada de la aplicacion.
+- `GeneradorBD`: utilidad separada para generar una base SQLite de prueba.
 
 ## Flujo de Funcionamiento
 
@@ -39,16 +43,43 @@ El flujo principal del programa es este:
 1. El usuario abre la aplicacion.
 2. `Main` crea una instancia de `VentanaPrincipal`.
 3. La ventana muestra tres pestañas, una por grafica.
-4. El usuario usa `Archivo > Abrir CSV...`.
-5. `VentanaPrincipal` llama a `LectorDatos.leer(File archivo)`.
-6. Si el CSV es valido, se obtiene una `List<RegistroDato>`.
+4. El usuario usa `Archivo > Abrir archivo...`.
+5. `VentanaPrincipal` obtiene una implementacion de `FuenteDatos` usando `FuenteDatosFactory`.
+6. La fuente concreta carga el archivo y devuelve una `List<RegistroDato>`.
 7. La ventana envia esa lista a las tres graficas con `setDatos(...)`.
 8. Cada grafica llama a `repaint()`.
 9. Swing vuelve a dibujar los paneles y cada grafica renderiza su contenido.
 
-## Formato del CSV
+## Fuentes de Datos
 
-El archivo esperado debe cumplir estas reglas:
+El proyecto soporta dos formatos de entrada:
+
+- `.csv`
+- `.db` o `.sqlite`
+
+La seleccion se hace por extension del archivo con `FuenteDatosFactory`.
+
+### Interfaz `FuenteDatos`
+
+`FuenteDatos` define el contrato comun:
+
+```java
+List<RegistroDato> cargar(File archivo) throws Exception;
+```
+
+La ventaja es que la interfaz grafica no necesita conocer si los datos vienen de un CSV o de una base SQLite.
+
+### `FuenteDatosFactory`
+
+`FuenteDatosFactory.paraArchivo(File archivo)` decide que implementacion usar:
+
+- `FuenteCSV` si termina en `.csv`
+- `FuenteSQLite` si termina en `.db` o `.sqlite`
+- lanza `IllegalArgumentException` si el formato no esta soportado
+
+## Formato CSV
+
+El archivo CSV esperado debe cumplir estas reglas:
 
 - Debe estar en UTF-8.
 - Debe tener encabezado en la primera fila.
@@ -67,9 +98,49 @@ A,8
 G,45
 ```
 
+### Clase `FuenteCSV`
+
+`FuenteCSV` implementa `FuenteDatos`.
+
+Su metodo `cargar(File archivo)`:
+
+- lee todas las lineas con `Files.readAllLines(..., StandardCharsets.UTF_8)`
+- ignora la primera fila por ser encabezado
+- divide cada linea por comas
+- valida categoria y valor
+- crea objetos `RegistroDato`
+- lanza `IllegalArgumentException` con numero de linea si alguna fila no cumple
+- lanza `IllegalArgumentException` si hay mas de dos categorias distintas
+
+## Formato SQLite
+
+El archivo SQLite esperado debe contener una tabla llamada `datos` con columnas `categoria` y `valor`.
+
+Consulta usada por la aplicacion:
+
+```sql
+SELECT categoria, valor FROM datos ORDER BY id
+```
+
+### Clase `FuenteSQLite`
+
+`FuenteSQLite` implementa `FuenteDatos`.
+
+Su metodo `cargar(File archivo)`:
+
+- abre una conexion JDBC con `jdbc:sqlite:<ruta>`
+- ejecuta `SELECT categoria, valor FROM datos ORDER BY id`
+- recorre cada fila del `ResultSet`
+- valida que `categoria` sea una sola letra mayuscula `A-Z`
+- valida que `valor` este entre `0` y `60`
+- crea objetos `RegistroDato`
+- lanza `IllegalArgumentException` si hay mas de dos categorias distintas
+- convierte problemas de tabla o estructura inesperada en el mensaje:
+  - `El archivo no contiene una tabla 'datos' con la estructura esperada`
+
 ## Clase `RegistroDato`
 
-`RegistroDato` representa una fila individual del CSV.
+`RegistroDato` representa una fila individual ya validada, sin importar de que fuente vino.
 
 ### Responsabilidad
 
@@ -87,38 +158,9 @@ G,45
   - `getValor()`
 - Implementa `toString()` para depuracion.
 
-## Clase `LectorDatos`
-
-`LectorDatos` es una clase utilitaria. No se instancia.
-
-### Metodo principal
-
-```java
-public static List<RegistroDato> leer(File archivo) throws IOException
-```
-
-### Que hace
-
-- Lee todas las lineas con `Files.readAllLines(..., StandardCharsets.UTF_8)`.
-- Ignora la primera fila porque se considera encabezado.
-- Procesa cada fila restante.
-- Divide por comas.
-- Valida estructura y tipos.
-- Crea objetos `RegistroDato`.
-- Retorna la lista final.
-
-### Validaciones
-
-Si una fila es invalida, lanza `IllegalArgumentException` con el numero de linea. Ejemplos:
-
-- Numero incorrecto de columnas.
-- Categoria distinta de una letra mayuscula.
-- Valor fuera del rango `0..60`.
-- Mas de dos categorias distintas en todo el archivo.
-
 ## Clase `Estadistica`
 
-`Estadistica` tambien es una clase utilitaria. No se instancia.
+`Estadistica` es una clase utilitaria. No se instancia.
 
 ### Metodos disponibles
 
@@ -143,7 +185,7 @@ Suma todos los elementos y divide entre `N`.
 
 #### Desviacion estandar
 
-Usa la desviacion estandar poblacional, es decir:
+Usa la desviacion estandar poblacional:
 
 ```text
 sqrt( sum((x - media)^2) / N )
@@ -222,7 +264,7 @@ Cada subclase implementa este metodo con su propia logica.
 
 ### Idea de la grafica
 
-No usa el valor numerico para el tamano del sector. Usa la cantidad de registros por categoria.
+No usa el valor numerico para el tamaño del sector. Usa la cantidad de registros por categoria.
 
 Si hay 20 registros y 8 pertenecen a `A`, entonces `A` ocupa:
 
@@ -234,8 +276,7 @@ Si hay 20 registros y 8 pertenecen a `A`, entonces `A` ocupa:
 
 - `mostrarPorcentaje`
 
-Si es `false`, las etiquetas muestran conteos.  
-Si es `true`, muestran porcentaje.
+Si es `false`, las etiquetas muestran conteos. Si es `true`, muestran porcentaje.
 
 ### Proceso de dibujo
 
@@ -263,7 +304,7 @@ Los textos tienen dos modos:
 
 ## Clase `GraficoSecuencia`
 
-`GraficoSecuencia` muestra la evolucion de los valores por categoria en el orden en que aparecen en el archivo.
+`GraficoSecuencia` muestra la evolucion de los valores por categoria en el orden en que aparecen en la fuente de datos.
 
 ### Idea de la grafica
 
@@ -308,38 +349,6 @@ Eso hace que, por defecto, todas las categorias cargadas queden visibles.
 7. Dibuja marcas del eje X segun el numero maximo de puntos visibles.
 8. Dibuja la etiqueta vertical `Valor`.
 
-### Mapeo de coordenadas
-
-#### Eje X
-
-Cada punto se coloca segun su indice dentro de la serie:
-
-```text
-puntoX = plotX + (indice / (N + 1)) * plotAncho
-```
-
-Eso deja un margen al inicio y al final.
-
-#### Eje Y
-
-El valor se escala al rango fijo `0..60`:
-
-```text
-puntoY = plotY + plotAlto - (valor / 60.0) * plotAlto
-```
-
-Mientras mayor sea el valor, mas arriba aparece el punto.
-
-### Lineas de referencia
-
-Por cada categoria se dibujan:
-
-- Media
-- Media + desviacion estandar
-- Media - desviacion estandar
-
-Eso ayuda a interpretar tendencia y dispersion visualmente.
-
 ## Clase `GraficoCaja`
 
 `GraficoCaja` muestra un resumen estadistico por categoria en formato boxplot.
@@ -360,8 +369,6 @@ Cada categoria se resume con:
 - `categoriasVisibles`
 - `plotYActual`
 - `plotAltoActual`
-
-Los dos ultimos se usan para convertir valores a coordenadas Y desde el helper `valorAY(double valor)`.
 
 ### `setDatos(...)`
 
@@ -384,22 +391,10 @@ Funciona igual que en `GraficoSecuencia`:
 9. Para cada categoria:
    - Filtra sus valores.
    - Calcula minimo, maximo, q1, q2, q3 y media.
-   - Calcula el centro horizontal de su caja.
    - Dibuja la caja entre `q1` y `q3`.
    - Dibuja la mediana como linea horizontal gruesa.
    - Dibuja los bigotes hacia minimo y maximo.
-   - Dibuja tapas en minimo y maximo.
    - Dibuja la media como un circulo amarillo.
-   - Dibuja la letra de la categoria debajo.
-
-### Interpretacion del boxplot
-
-- La caja representa el rango intercuartil.
-- La linea dentro de la caja representa la mediana.
-- Los bigotes muestran los extremos min y max.
-- El punto amarillo muestra la media.
-
-Esto permite comparar distribucion, simetria y dispersion entre categorias.
 
 ## Clase `VentanaPrincipal`
 
@@ -408,72 +403,32 @@ Esto permite comparar distribucion, simetria y dispersion entre categorias.
 ### Configuracion de la ventana
 
 - Titulo: `Visualizador de Datos - Trabajo Final`
-- Tamano inicial: `1100 x 700`
+- Tamaño inicial: `1100 x 700`
 - `EXIT_ON_CLOSE`
 - `BorderLayout`
 - Centrada en pantalla
 
-### Componentes principales
-
-- `JMenuBar`
-- `JTabbedPane`
-- Tres instancias de graficas:
-  - `GraficoPastel`
-  - `GraficoSecuencia`
-  - `GraficoCaja`
-
 ### Menu Archivo
 
-#### Abrir CSV...
+#### Abrir archivo...
 
 - Usa `JFileChooser`.
-- Filtra por archivos `.csv`.
-- Si el usuario selecciona un archivo:
-  - Llama a `LectorDatos.leer(...)`.
-  - Si todo sale bien, llama a `cargarDatos(...)`.
-  - Si ocurre un error, muestra `JOptionPane` con mensaje de error.
+- Filtra por archivos `.csv`, `.db` y `.sqlite`.
+- Usa `FuenteDatosFactory` para obtener la fuente correcta.
+- Si la carga es correcta, llama a `cargarDatos(...)`.
+- Si ocurre un error, muestra `JOptionPane` con mensaje de error.
 
 #### Salir
 
 - Cierra la aplicacion con `System.exit(0)`.
 
-### Menu Ayuda
+### Pestañas
 
-#### Acerca de...
+- `Pastel`: cambia entre conteo y porcentaje.
+- `Secuencia`: permite mostrar u ocultar categorias visibles.
+- `Boxplot`: permite mostrar u ocultar categorias visibles.
 
-Muestra informacion institucional del proyecto en un `JOptionPane`.
-
-### Pestaña Pastel
-
-- Muestra `GraficoPastel`.
-- Tiene dos `JRadioButton`:
-  - `Conteo`
-  - `Porcentaje`
-
-Estos botones cambian el comportamiento de `mostrarPorcentaje`.
-
-### Pestaña Secuencia
-
-- Muestra `GraficoSecuencia`.
-- Tiene dos `JCheckBox`:
-  - `Categoria A`
-  - `Categoria G`
-
-Actualmente estan hardcodeados para pruebas. Hay un `TODO` porque deberian generarse dinamicamente segun las categorias reales del archivo cargado.
-
-### Pestaña Boxplot
-
-- Muestra `GraficoCaja`.
-- Tiene dos `JCheckBox` equivalentes a los de secuencia.
-
-### Metodo `cargarDatos(...)`
-
-Este metodo centraliza la actualizacion de la interfaz:
-
-1. Envia la lista a `graficoPastel`.
-2. Envia la lista a `graficoSecuencia`.
-3. Envia la lista a `graficoCaja`.
-4. Reaplica el estado actual de los checkboxes `A` y `G` para secuencia y boxplot.
+Nota: hoy los checkboxes de categorias siguen fijos a `A` y `G`, con un `TODO` para volverlos dinamicos segun el archivo cargado.
 
 ## Clase `Main`
 
@@ -487,6 +442,57 @@ Este metodo centraliza la actualizacion de la interfaz:
 
 Eso es correcto en Swing porque la interfaz debe crearse en el Event Dispatch Thread.
 
+## Utilidad `GeneradorBD`
+
+`GeneradorBD` es una herramienta independiente. No forma parte del flujo normal de la aplicacion.
+
+### Proposito
+
+- Crear una base SQLite de prueba desde Java.
+- Generar una tabla `datos`.
+- Insertar 40 registros balanceados entre las categorias `A` y `G`.
+
+### Funcionamiento
+
+- Recibe opcionalmente la ruta del archivo `.db`.
+- Si no se proporciona, usa `datos_prueba.db` en el directorio actual.
+- Si el archivo ya existe, lo elimina y lo recrea.
+- Usa JDBC con `org.sqlite.JDBC`.
+- Crea la tabla:
+
+```sql
+CREATE TABLE datos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    categoria TEXT NOT NULL CHECK(length(categoria) = 1),
+    valor INTEGER NOT NULL CHECK(valor >= 0 AND valor <= 60)
+);
+```
+
+- Inserta 40 filas usando `PreparedStatement`.
+- Usa transaccion explicita con `setAutoCommit(false)`, `commit()` y `rollback()`.
+- Al final imprime:
+  - ruta absoluta del archivo creado
+  - conteo de registros insertados
+
+### Ejecucion esperada
+
+Ejemplo:
+
+```bash
+java com.jarr.graficador.GeneradorBD
+java com.jarr.graficador.GeneradorBD mi_base.db
+```
+
+## Script SQL de Referencia
+
+El proyecto incluye [docs/esquema_bd.sql](/C:/Users/pepel/graficos/docs/esquema_bd.sql).
+
+Ese archivo:
+
+- crea la tabla `datos`
+- inserta los mismos 40 registros que `GeneradorBD`
+- puede ejecutarse con `sqlite3` o DB Browser for SQLite
+
 ## Interaccion Entre Las Clases
 
 La relacion entre las clases puede resumirse asi:
@@ -494,7 +500,9 @@ La relacion entre las clases puede resumirse asi:
 ```text
 Main
   -> VentanaPrincipal
-      -> LectorDatos
+      -> FuenteDatosFactory
+          -> FuenteCSV
+          -> FuenteSQLite
       -> GraficoPastel
       -> GraficoSecuencia
       -> GraficoCaja
@@ -504,14 +512,14 @@ Main
 Y a nivel de datos:
 
 ```text
-CSV -> LectorDatos -> List<RegistroDato> -> Graficas
+CSV / SQLite -> FuenteDatos -> List<RegistroDato> -> Graficas
 ```
 
 ## Ejemplo de Uso
 
 1. Ejecutar la aplicacion.
-2. Ir a `Archivo > Abrir CSV...`.
-3. Seleccionar un archivo valido.
+2. Ir a `Archivo > Abrir archivo...`.
+3. Seleccionar un archivo `.csv`, `.db` o `.sqlite` valido.
 4. Cambiar entre pestañas para ver:
    - proporcion de categorias
    - secuencia de valores
@@ -519,9 +527,13 @@ CSV -> LectorDatos -> List<RegistroDato> -> Graficas
 5. En la pestaña de pastel, alternar entre conteo y porcentaje.
 6. En las pestañas de secuencia y boxplot, activar o desactivar categorias visibles.
 
-## Decisiones de Diseno
+## Decisiones de Diseño
 
-### 1. Herencia para reutilizar logica comun
+### 1. Polimorfismo para las fuentes de datos
+
+La interfaz `FuenteDatos` desacopla la interfaz grafica del formato real del archivo.
+
+### 2. Herencia para reutilizar logica comun
 
 La superclase `Grafico` evita duplicar:
 
@@ -531,15 +543,15 @@ La superclase `Grafico` evita duplicar:
 - `repaint()`
 - ciclo base de dibujo
 
-### 2. Estadisticas separadas en una utilidad
+### 3. Estadisticas separadas en una utilidad
 
 `Estadistica` mantiene desacoplado el calculo matematico del dibujo visual.
 
-### 3. Datos inmutables
+### 4. Datos inmutables
 
 `RegistroDato` es inmutable para evitar errores por modificaciones accidentales.
 
-### 4. Copia defensiva de listas
+### 5. Copia defensiva de listas
 
 `setDatos(...)` copia la lista recibida para proteger el estado interno de cada grafica.
 
@@ -547,7 +559,7 @@ La superclase `Grafico` evita duplicar:
 
 - Las categorias visibles en `VentanaPrincipal` estan fijas a `A` y `G`.
 - El sistema de colores de las graficas esta pensado principalmente para dos categorias.
-- El lector rechaza archivos con mas de dos categorias por especificacion del proyecto.
+- Las fuentes de datos validan un maximo de dos categorias por especificacion del proyecto.
 - No se han agregado pruebas unitarias.
 
 ## Posibles Mejoras
@@ -556,7 +568,7 @@ La superclase `Grafico` evita duplicar:
 - Agregar leyendas visuales para los colores.
 - Soportar mas de dos categorias con una paleta extendida.
 - Agregar exportacion de imagen.
-- Agregar pruebas unitarias para lector, estadisticas y conversion de coordenadas.
+- Agregar pruebas unitarias para `FuenteCSV`, `FuenteSQLite`, `Estadistica` y conversion de coordenadas.
 
 ## Ejecucion
 
@@ -570,7 +582,7 @@ Si se ejecuta desde un IDE:
 
 ## Resumen
 
-Este proyecto toma un CSV validado, lo transforma en objetos `RegistroDato`, calcula estadisticas con `Estadistica`, y presenta tres representaciones visuales diferentes sobre el mismo conjunto de datos. La superclase `Grafico` concentra el comportamiento comun de dibujo, mientras que cada subclase implementa una interpretacion distinta:
+Este proyecto toma datos desde `CSV` o `SQLite`, los transforma en objetos `RegistroDato`, calcula estadisticas con `Estadistica`, y presenta tres representaciones visuales diferentes sobre el mismo conjunto de datos. La superclase `Grafico` concentra el comportamiento comun de dibujo, mientras que cada subclase implementa una interpretacion distinta:
 
 - `GraficoPastel`: composicion por categoria
 - `GraficoSecuencia`: comportamiento por orden de aparicion
