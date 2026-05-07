@@ -1,18 +1,31 @@
 package com.jarr.graficador;
 
-import java.io.File;
+import java.util.Arrays;
 import java.util.List;
 
 public class Main {
     public static void main(String[] args) throws Exception {
-        System.out.println("Directorio actual: " + System.getProperty("user.dir"));
+        List<Integer> datos = Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
         
-        File csv = new File("datos_prueba.csv");
-        System.out.println("Buscando CSV en: " + csv.getAbsolutePath());
-        System.out.println("¿Existe? " + csv.exists());
-        
-        List<RegistroDato> datos = LectorDatos.leer(csv);
-        System.out.println("Total de registros: " + datos.size());
-        datos.forEach(System.out::println);
+        System.out.println("Datos: " + datos);
+        System.out.println("Media: " + Estadistica.media(datos));
+        System.out.println("Desv. est.: " + Estadistica.desviacionEstandar(datos));
+        System.out.println("Mínimo: " + Estadistica.minimo(datos));
+        System.out.println("Máximo: " + Estadistica.maximo(datos));
+        System.out.println("Q1: " + Estadistica.q1(datos));
+        System.out.println("Q2 (mediana): " + Estadistica.q2(datos));
+        System.out.println("Q3: " + Estadistica.q3(datos));
+
+        List<RegistroDato> registros = LectorDatos.leer(new java.io.File("datos_prueba.csv"));
+        List<Integer> valoresA = registros.stream()
+            .filter(r -> r.getCategoria() == 'A')
+            .map(RegistroDato::getValor)
+            .toList();
+
+        System.out.println("\nCategoría A: " + valoresA);
+        System.out.println("Media A: " + Estadistica.media(valoresA));
+        System.out.println("Q2 A: " + Estadistica.q2(valoresA));
     }
+
+    
 }
