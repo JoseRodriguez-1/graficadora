@@ -114,10 +114,10 @@ public class GraficoPastel extends Grafico {
 
     private Color colorParaCategoria(int indice) {
         if (indice == 0) {
-            return Color.GREEN.darker();
+            return new Color(230, 120, 180);
         }
         if (indice == 1) {
-            return new Color(220, 200, 30);
+            return new Color(140, 90, 190);
         }
         return Color.LIGHT_GRAY;
     }
